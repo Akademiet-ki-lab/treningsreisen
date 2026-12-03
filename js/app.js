@@ -27,6 +27,7 @@
     const y = window.scrollY;
     app.classList.toggle("uten-anim", !!behold);
     app.innerHTML = html;
+    animer();
     if (behold) {
       window.scrollTo(0, y);
       return;
@@ -39,10 +40,71 @@
     }
   }
 
-  function maaler(navn, verdi, type) {
+  // Starter små animasjoner etter at skjermen er tegnet: figuren går på kartet og målere fylles.
+  function animer() {
+    const figur = app.querySelector(".figur[data-til-left]");
+    const maalere = app.querySelectorAll(".fyll[data-til]");
+    if (!figur && !maalere.length) { return; }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (figur) {
+        figur.style.left = figur.dataset.tilLeft;
+        figur.style.top = figur.dataset.tilTop;
+      }
+      maalere.forEach(f => { f.style.width = f.dataset.til + "%"; });
+    }));
+  }
+
+  // fra: valgfri startverdi. Da fylles måleren fra "fra" til "verdi" når skjermen vises.
+  function maaler(navn, verdi, type, fra) {
+    const animert = typeof fra === "number";
     return '<div class="maaler ' + type + '"><span class="maaler-navn">' + esc(navn) + '</span>' +
-      '<div class="stolpe" role="img" aria-label="' + esc(navn) + ": " + verdi + ' av 100"><div class="fyll" style="width:' + verdi + '%"></div></div>' +
+      '<div class="stolpe" role="img" aria-label="' + esc(navn) + ": " + verdi + ' av 100"><div class="fyll" style="width:' + (animert ? fra : verdi) + '%"' + (animert ? ' data-til="' + verdi + '"' : "") + '></div></div>' +
       '<span class="maaler-verdi">' + verdi + '</span></div>';
+  }
+
+  /* ---------- Reisekart ---------- */
+
+  // Posisjoner i en tegning på 340 x 230. Indeks 0 er start, 1-4 er ukene og 5 er løpet.
+  const PUNKT = [[22, 200], [82, 168], [140, 120], [205, 128], [255, 84], [305, 40]];
+  const STI = "M22 200 C 45 198, 60 172, 82 168 S 120 130, 140 120 S 185 135, 205 128 S 238 96, 255 84 S 285 52, 305 40";
+
+  function posisjon(i) {
+    return "left:" + (PUNKT[i][0] / 340 * 100).toFixed(1) + "%;top:" + (PUNKT[i][1] / 230 * 100).toFixed(1) + "%";
+  }
+
+  // fra og til er punkter på kartet. Figuren går fra "fra" til "til" når skjermen vises.
+  function kartHtml(fra, til) {
+    const K = INN.kart;
+    let noder = '<div class="node node-start" style="' + posisjon(0) + '"><span class="ikon" aria-hidden="true">🏠</span><span class="navn">' + esc(K.start) + '</span></div>';
+    for (let i = 1; i <= 5; i++) {
+      const status = i < til ? "ferdig" : i === til ? "na" : "frem";
+      const ikon = i === 5 ? K.malIkon : K.ikoner[i - 1];
+      const navn = i === 5 ? K.mal : K.uker[i - 1];
+      noder += '<div class="node ' + status + '" style="' + posisjon(i) + '"><span class="ikon" aria-hidden="true">' + ikon + '</span><span class="navn">' + esc(navn) + '</span></div>';
+    }
+    const na = til === 5 ? K.mal : K.uker[til - 1];
+    const tilPos = posisjon(til).split(";");
+    return '<div class="kart" role="img" aria-label="' + esc(K.aria + na) + '">' +
+      '<svg viewBox="0 0 340 230" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      '<circle cx="40" cy="36" r="17" fill="#ffd33d" stroke="#1b1b1b" stroke-width="2"/>' +
+      '<path d="M0 160 Q 60 118 120 165 T 240 150 T 340 138 V230 H0Z" fill="#9fd37f" opacity=".6"/>' +
+      '<path d="M0 192 Q 80 150 160 192 T 340 176 V230 H0Z" fill="#86c566" opacity=".85"/>' +
+      '<path d="' + STI + '" stroke="#fff" stroke-width="11" fill="none" stroke-linecap="round"/>' +
+      '<path d="' + STI + '" stroke="#c9a56b" stroke-width="4" stroke-dasharray="2 11" fill="none" stroke-linecap="round"/></svg>' +
+      noder +
+      '<span class="truls" aria-hidden="true">😏🍕</span>' +
+      '<div class="figur" style="' + posisjon(fra) + '" data-til-left="' + tilPos[0].split(":")[1] + '" data-til-top="' + tilPos[1].split(":")[1] + '">' +
+      '<span class="figur-i" aria-hidden="true">' + esc(st.avatar) + '</span></div></div>';
+  }
+
+  function konfetti() {
+    const farger = ["#ff6a2b", "#ffd33d", "#2aa876", "#1b1b1b", "#ff4d63"];
+    let h = '<div class="konfetti" aria-hidden="true">';
+    for (let i = 0; i < 44; i++) {
+      h += '<i style="left:' + Math.round(Math.random() * 100) + "%;background:" + farger[i % farger.length] +
+        ";animation-delay:" + (Math.random() * 0.9).toFixed(2) + "s;--dx:" + Math.round((Math.random() - 0.5) * 160) + 'px"></i>';
+    }
+    return h + "</div>";
   }
 
   function hud(visMaalere) {
@@ -53,7 +115,7 @@
       '<span class="hud-uke">Uke ' + Math.min(st.uke, INN.antallUker) + ' av ' + INN.antallUker + '</span>' +
       '<span class="hud-poeng">⭐ ' + total + '</span></div>' +
       (visMaalere
-        ? '<div class="maalere">' + maaler(T.form, st.form, "bra") + maaler(T.motivasjon, st.motivasjon, "bra") + maaler(T.risiko, st.risiko, "risiko") + '</div>'
+        ? '<div class="maalere">' + maaler(T.form, st.form, "form") + maaler(T.motivasjon, st.motivasjon, "mot") + maaler(T.risiko, st.risiko, "risiko") + '</div>'
         : "") +
       '</header>';
   }
@@ -177,7 +239,7 @@
     ui.plan = [null, null, null, null];
     ui.aktiv = 0;
     ui.oppv = null;
-    vis(hud(true) + '<section class="kort"><h2>' + esc(u.tittel) + '</h2>' + boble("🧢", u.tekst) +
+    vis(hud(true) + '<section class="kort"><h2>' + esc(u.tittel) + '</h2>' + kartHtml(st.uke - 1, st.uke) + boble("🧢", u.tekst) +
       (st.skadet ? '<p class="advarsel">🩹 ' + fyll(T.skadetUke) + '</p>' : "") +
       '<div class="knapper"><button class="knapp stor" data-handling="tilPlan">' + esc(T.planTittel) + '</button></div></section>');
   }
@@ -290,6 +352,12 @@
     return (note.variant && n[note.variant]) || (note.ok ? n.ok : n.feil);
   }
 
+  function endringsrad(navn, type, fra, til, lavtErBra) {
+    return '<div class="endring-rad ' + type + '"><span class="e-navn">' + esc(navn) + '</span>' +
+      '<div class="stolpe" role="img" aria-label="' + esc(navn) + ": fra " + fra + " til " + til + '"><div class="fyll" style="width:' + fra + '%" data-til="' + til + '"></div></div>' +
+      '<strong>' + fra + " → " + til + '</strong>' + endring(fra, til, lavtErBra) + '</div>';
+  }
+
   function skjermUkeResultat() {
     const v = ui.vurdering;
     const h = st.historikk[st.historikk.length - 1];
@@ -297,9 +365,9 @@
     const sisteUke = st.uke >= INN.antallUker;
     vis(hud(false) + '<section class="kort"><h2>' + esc(T.ukeResultat) + "</h2>" +
       '<div class="endringer">' +
-      '<div><span>' + esc(T.form) + '</span><strong>' + h.fra.form + " → " + st.form + '</strong>' + endring(h.fra.form, st.form) + '</div>' +
-      '<div><span>' + esc(T.motivasjon) + '</span><strong>' + h.fra.motivasjon + " → " + st.motivasjon + '</strong>' + endring(h.fra.motivasjon, st.motivasjon) + '</div>' +
-      '<div><span>' + esc(T.risiko) + '</span><strong>' + h.fra.risiko + " → " + st.risiko + '</strong>' + endring(h.fra.risiko, st.risiko, true) + '</div></div>' +
+      endringsrad(T.form, "form", h.fra.form, st.form, false) +
+      endringsrad(T.motivasjon, "mot", h.fra.motivasjon, st.motivasjon, false) +
+      endringsrad(T.risiko, "risiko", h.fra.risiko, st.risiko, true) + '</div>' +
       (v.skade ? '<p class="advarsel">🩹 ' + fyll(T.skadeTekst) + '</p>' : "") +
       '<ul class="noter">' + noter + '</ul>' +
       '<p class="poengrad">+' + v.planPoeng + ' planpoeng denne uka</p>' +
@@ -310,7 +378,7 @@
 
   function skjermLop() {
     slett(LAGRING);
-    vis(hud(true) + '<section class="kort"><h2>' + esc(T.lopsdag) + '</h2>' + boble("📣", INN.historie.lopsdag) +
+    vis(hud(true) + '<section class="kort"><h2>' + esc(T.lopsdag) + '</h2>' + kartHtml(4, 5) + boble("📣", INN.historie.lopsdag) +
       '<div class="knapper"><button class="knapp stor" data-handling="lop">Løp!</button></div></section>');
   }
 
@@ -325,9 +393,9 @@
     lagre(POENG, liste.slice(0, 50));
     ui.siste = post.id;
     const ikon = res === "seier" ? "🏆" : res === "nesten" ? "🥈" : "🍕";
-    vis('<section class="kort resultat ' + res + '"><div class="stort-ikon" aria-hidden="true">' + ikon + '</div>' +
+    vis((res === "seier" ? konfetti() : "") + '<section class="kort resultat ' + res + '"><div class="stort-ikon" aria-hidden="true">' + ikon + '</div>' +
       '<h2>' + esc(r.tittel) + '</h2><p>' + fyll(r.tekst) + (st.skadet ? esc(INN.lop.skadet) : "") + '</p>' +
-      '<div class="sluttmaalere">' + maaler(T.form, st.form, "bra") + maaler(T.motivasjon, st.motivasjon, "bra") + '</div>' +
+      '<div class="sluttmaalere">' + maaler(T.form, st.form, "form") + maaler(T.motivasjon, st.motivasjon, "mot") + '</div>' +
       '<table class="poengtabell"><tbody>' +
       '<tr><td>Kunnskapspoeng</td><td>' + st.poengKunnskap + '</td></tr>' +
       '<tr><td>Planpoeng</td><td>' + st.poengPlan + '</td></tr>' +

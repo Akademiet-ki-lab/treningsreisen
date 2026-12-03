@@ -157,6 +157,15 @@
       }
     },
 
+    kart: {
+      uker: ["Uke 1", "Uke 2", "Uke 3", "Uke 4"],
+      ikoner: ["🌲", "⚡", "💓", "🎯"],
+      mal: "Løpet",
+      malIkon: "🏁",
+      start: "Start",
+      aria: "Kart over reisen. Du er på: "
+    },
+
     tips: [
       "Start i det små, og øk gradvis. Ikke alt på en gang.",
       "Tren regelmessig, uke etter uke.",
